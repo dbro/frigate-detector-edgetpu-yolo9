@@ -5,7 +5,7 @@ from typing import Literal
 
 import cv2
 import numpy as np
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 
 from frigate.detectors.detection_api import DetectionApi
 from frigate.detectors.detector_config import BaseDetectorConfig, ModelTypeEnum
@@ -19,6 +19,12 @@ except ModuleNotFoundError:
 logger = logging.getLogger(__name__)
 
 DETECTOR_KEY = "edgetpu"
+
+# Frigate's detector result buffer is fixed at 20 rows of
+# [class_id, score, ymin, xmin, ymax, xmax] (frigate/object_detection/base.py)
+FRIGATE_RESULT_ROWS = 20
+# per-group coordinate offset for grouped NMS; larger than any box coordinate
+NMS_GROUP_OFFSET = 4096.0
 
 
 class EdgeTpuDetectorConfig(BaseDetectorConfig):
@@ -34,6 +40,46 @@ class EdgeTpuDetectorConfig(BaseDetectorConfig):
         title="Device Type",
         description="The device to use for EdgeTPU inference (e.g. 'usb', 'pci').",
     )
+    min_score: float = Field(
+        default=0.4,
+        gt=0.0,
+        lt=1.0,
+        title="Minimum Score",
+        description="Minimum score for a candidate box to be returned by the detector.",
+    )
+    max_detections: int = Field(
+        default=FRIGATE_RESULT_ROWS,
+        ge=1,
+        title="Max Detections",
+        description=f"Maximum number of boxes returned per frame (at most {FRIGATE_RESULT_ROWS}).",
+    )
+    nms_threshold: float = Field(
+        default=0.4,
+        ge=0.0,
+        le=1.0,
+        title="NMS IoU Threshold",
+        description="Overlap (IoU) above which the lower-scoring box is removed by NMS (YOLO models).",
+    )
+    nms_class_groups: list[str | list[str]] | None = Field(
+        default=None,
+        title="NMS Class Groups",
+        description="Groups of class names for NMS. Boxes only suppress boxes in the same group; unlisted classes share one group. Unset = all classes in one group (YOLO models).",
+    )
+
+    @field_validator("nms_class_groups")
+    @classmethod
+    def check_nms_class_groups(cls, v):
+        if v is None:
+            return v
+        seen = set()
+        for group in v:
+            for name in [group] if isinstance(group, str) else group:
+                if name in seen:
+                    raise ValueError(
+                        f"nms_class_groups: class '{name}' is listed more than once"
+                    )
+                seen.add(name)
+        return v
 
 
 class EdgeTpuTfl(DetectionApi):
@@ -82,8 +128,14 @@ class EdgeTpuTfl(DetectionApi):
         self.model_width = detector_config.model.width
         self.model_height = detector_config.model.height
 
-        self.min_score = 0.4
-        self.max_detections = 20
+        self.min_score = detector_config.min_score
+        self.max_detections = detector_config.max_detections
+        if self.max_detections > FRIGATE_RESULT_ROWS:
+            logger.warning(
+                f"max_detections {self.max_detections} is more than Frigate accepts, using {FRIGATE_RESULT_ROWS}"
+            )
+            self.max_detections = FRIGATE_RESULT_ROWS
+        self.nms_threshold = detector_config.nms_threshold
 
         self.model_type = detector_config.model.model_type
         self.model_requires_int8 = self.tensor_input_details[0]["dtype"] == np.int8
@@ -173,6 +225,9 @@ class EdgeTpuTfl(DetectionApi):
                 boxes_shape,
                 scores_shape,
             )
+            self.nms_group_lookup = self._build_nms_group_lookup(
+                detector_config, scores_shape[-1]
+            )
 
         elif self.model_type == ModelTypeEnum.ssd:
             logger.debug("Using SSD preprocessing/postprocessing")
@@ -191,6 +246,27 @@ class EdgeTpuTfl(DetectionApi):
             raise Exception(
                 f"{self.model_type} is currently not supported for edgetpu. See the docs for more info on supported models."
             )
+
+    def _build_nms_group_lookup(self, detector_config, num_classes):
+        """Map class id -> NMS group (position in nms_class_groups + 1, else 0)."""
+        groups = detector_config.nms_class_groups
+        if not groups:
+            return None  # all classes in one group
+        labelmap = getattr(detector_config.model, "merged_labelmap", None) or {}
+        ids_by_name = {}
+        for class_id, name in labelmap.items():
+            ids_by_name.setdefault(name, []).append(int(class_id))
+        lookup = np.zeros(num_classes, dtype=np.int32)
+        for group_id, group in enumerate(groups, start=1):
+            for name in [group] if isinstance(group, str) else group:
+                ids = [i for i in ids_by_name.get(name, []) if i < num_classes]
+                if not ids:
+                    logger.warning(
+                        f"nms_class_groups: '{name}' is not a label of this model, ignoring it"
+                    )
+                lookup[ids] = group_id
+        logger.info(f"NMS class groups: {groups}")
+        return lookup
 
     def _generate_anchors_and_strides(self):
         # for decoding the bounding box DFL information into xy coordinates
@@ -270,7 +346,7 @@ class EdgeTpuTfl(DetectionApi):
             # This speeds up max and argmax operations.
             # Get max confidence for each detection and create the mask
             detections = np.zeros(
-                (self.max_detections, 6), np.float32
+                (FRIGATE_RESULT_ROWS, 6), np.float32
             )  # initialize zero results
             scores_output_quantized = self.interpreter.get_tensor(
                 self.scores_tensor_index
@@ -330,14 +406,21 @@ class EdgeTpuTfl(DetectionApi):
 
             # 9. Apply NMS. Use logit scores here to defer sigmoid()
             # until after filtering out redundant boxes
+            nms_boxes = xyxy_to_xywh_for_nms(boxes_filtered_decoded)
+            if self.nms_group_lookup is not None:
+                # shift each group to its own region so groups never overlap
+                group_ids = self.nms_group_lookup[
+                    np.argmax(scores_output_quantized_filtered, axis=1)
+                ]
+                nms_boxes[:, :2] += group_ids[:, None] * NMS_GROUP_OFFSET
             # Shift the logit scores to be non-negative (required by cv2)
             indices = cv2.dnn.NMSBoxes(
-                bboxes=xyxy_to_xywh_for_nms(boxes_filtered_decoded),
+                bboxes=nms_boxes,
                 scores=max_scores_filtered_shiftedpositive,
                 score_threshold=(
                     self.min_logit_value + self.logit_shift_to_positive_values
                 ),
-                nms_threshold=0.4,  # should this be a model config setting?
+                nms_threshold=self.nms_threshold,
             )
             num_detections = len(indices)
             if num_detections == 0:
@@ -381,7 +464,7 @@ class EdgeTpuTfl(DetectionApi):
                 self.interpreter.tensor(self.tensor_output_details[3]["index"])()[0]
             )
 
-            detections = np.zeros((self.max_detections, 6), np.float32)
+            detections = np.zeros((FRIGATE_RESULT_ROWS, 6), np.float32)
 
             for i in range(count):
                 if scores[i] < self.min_score:
