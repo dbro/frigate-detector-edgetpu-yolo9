@@ -12,8 +12,7 @@ This folder has two things:
 
 | model | box output | notes |
 |---|---|---|
-| slim r6, 2t (**this release**) | `(1,2100,4)` ltrb distances + `(1,2100,17)` class logits | fastest YOLO (6.25 ms e2e on Coral); preferred for Frigate |
-| slim hs | same slim head (`distlite_cls64`), hard-swish activations | more accurate at night / in gray, about +2.9 ms per frame |
+| slim r6 (**this release**) | `(1,2100,4)` ltrb distances + `(1,2100,17)` class logits | fastest YOLO (6.25 ms e2e on Coral); preferred for Frigate |
 | v1.0 / v1.5 (legacy) | `(1,2100,64)` DFL + `(1,2100,17)` class logits | the original DualDDetect head with DFL box decoding |
 
 `frigate_shim.py` picks the box decode by the box tensor's channel count: 64 channels → DFL (the legacy models,
@@ -51,7 +50,7 @@ docker run -it --rm \
   -v /path/to/your/models:/models \
   -v /path/to/coco:/coco \
   benchmark \
-  --model /models/yolov9-s-relu6-slim_320_int8_edgetpu.tflite \
+  --model /models/yolov9-s-relu6-sl22_320_int8_edgetpu.tflite \
   --size 320 \
   --coco_ann /coco/instances_val2017.json \
   --coco_img_dir /coco/val2017/
@@ -75,9 +74,9 @@ docker run -it --rm \
   -v /path/to/your/models:/models \
   benchmark \
   detect_image.py \
-  --model /models/yolov9-s-relu6-slim_320_int8_edgetpu.tflite \
+  --model /models/yolov9-s-relu6-sl22_320_int8_edgetpu.tflite \
   --size 320 \
   --labels /models/labels-coco17.txt \
   --image AbbeyRoad.jpg \
-  --output AbbeyRoad-detected-yolov9-s-relu6-slim-320.jpg
+  --output AbbeyRoad-detected-yolov9-s-relu6-sl22-320.jpg
 ```

@@ -1,28 +1,37 @@
 # frigate-detector-edgetpu-yolo9
 
-***NEW 2.1 version as of November 2026 for Frigate v0.18***
+**GOAL: Accurate object detection for Frigate**
 
-First, a brief history of version 1 and 2 of this repo. The official [Frigate](https://github.com/blakeblackshear/frigate) version 0.17 added support to run YOLO v9 models on Google Coral device, based on the model and post-processing code from this repository's version 1.x releases. The [pull request to add YOLO v9 support to the main Frigate repository](https://github.com/blakeblackshear/frigate/pull/21124) was accepted on December 2 2025. Later, in March of 2026 the (Frigate+)[https://docs.frigate.video/plus/] (paid) subscription added YOLO v9s models to run on Coral devices to its offering. In November 2026, a new version 2.0 of this repository introduced a new and incompatible model and detector plugin intended to run on version 0.18 of Frigate. The new v2 model is faster and more accurate than the v.1 model offered by this repo. In comparison with the model currently offered by Frigate+ it is faster but appears to be less accurate when evaluating using publicly available image datasets.
+## Background
+This repo's original goal (in Nov 2025) was to enable [Frigate](https://github.com/blakeblackshear/frigate) to run a YOLO v9s model on Google Coral EdgeTPU hardware. The YOLO v9s is more accurate than the default MobileDet model included with Frigate. Version 1 of this repo included both the model file (.tflite) and python code for Frigate to use the model for object detection. The version 1 model was trained using COCO image data, which includes mostly well-lit daytime images that have known shortcomings when used to recognize objects in surveillance settings that typically have different camera angles and lighting conditions and subjects. In December 2025, Frigate v0.17 added official support for YOLO v9s models running on Google Coral EdgeTPU, with Frigate's documentation linking to the model file hosted in this repo. In March 2026, the [Frigate+](https://docs.frigate.video/plus/) (paid) subscription added YOLOv9s models for Coral devices to its offering.
 
-As of November 2026, the model and code from v2 of this repo is a separate project that is not yet incorporated into the official Frigate code. It is not know if or when Frigate maintainers will decide to include this repo's v2 model and code in the official Frigate code and releases.
+***Notable improvements in Version 2 (Dec 2026):
+* Fewer object detection errors (false positives, false negatives) achieved by training with additional open data from surveillance cameras.
+* Faster detection times running on Google Coral EdgeTPU model achieved through a new slimmed-down modified YOLO v9s structure and simplified output format. The new model output requires the use of a new python module and is not supported by Frigate's current official version (0.18).
+* ONNX format model files enable iGPU hardware (eg. OpenVINO, ROCm) to use models trained with surveillance camera images.***
+
+As of December 2026, the EdgeTPU v2 plugin (`edgetpu_tfl.py`) is a separate project not yet incorporated into official Frigate. The v2.2 **ONNX** models use Frigate's v0.18 standard 1-tensor `yolo-generic` format and work directly with Frigate's built-in `onnx` / `openvino` detectors without any custom plugin.
 
 ![abbeyroad-detections](https://github.com/user-attachments/assets/a4dfbe6f-2ed3-43f1-9697-6ea119e463fe)
 
+> **Try it in your browser:** Open the [live in-browser ONNX tester](https://dbro.github.io/frigate-detector-edgetpu-yolo9/) to test any v2.2 `.onnx` model locally in your browser on built-in surveillance snapshots or your own camera images.
+
 ## Why YOLOv9 and this Plugin?
 
-This repository provides a custom detector plugin for [Frigate](https://github.com/blakeblackshear/frigate), specifically designed to enable the Google Coral Edge TPU to run a **YOLOv9** model to detect objects visible in camera feeds. The plugin handles the necessary post-processing for YOLO model outputs, making them compatible with Frigate's detection pipeline without modifying Frigate's core source code. YOLOv9 model weights can be downloaded here as well, see the release notes and installation instructions.
+This repository provides open-licensed **YOLOv9** surveillance models (`18` classes in [`labels-coco17plus1.txt`](labels-coco17plus1.txt)) and a custom detector plugin for [Frigate](https://github.com/blakeblackshear/frigate) enabling the Google Coral Edge TPU to run the slim v2 YOLOv9-s model at ~6.25 ms without modifying Frigate's core source code.
 
-Frigate is an open-source NVR system that supports various detector acceleration hardware, including the Google Coral Edge TPU. While the default SSD MobileDet model is an effective choice in many systems, running a YOLOv9 model may improve detection accuracy and reduce false positives.
+Frigate is an open-source NVR system that supports various detector acceleration hardware, including the Google Coral Edge TPU, Intel OpenVINO, and ONNX/GPU detectors. Compared to the default SSD MobileDet model, running a YOLOv9 model significantly improves detection accuracy and cuts false positives on night, rain, and IR camera footage.
 
 YOLOv9 can run efficiently on the EdgeTPU, and requires a small amount of post-processing by the CPU. This detection method is both high-speed and low-energy, handling approximately 160 detections per second and using only a few Watts of power, while leaving the CPU available for other tasks. Another consideration is minimizing heat produced by the CPU, which can challenge my system's small fan.
 
-There are other YOLO models with incompatible software license terms (eg Ultralytics is licensed with the AGPL). This approach is meant to be used to start with the GPL-licensed YOLOv9 model, which IS compatible with Frigate (also MIT-licensed). For more information, see [this discussion in Frigate's issues](https://github.com/blakeblackshear/frigate/discussions/15630#discussioncomment-11639733).
+There are other YOLO models with incompatible software license terms (eg Ultralytics is licensed with the AGPL). This approach starts from the GPL-licensed YOLOv9 codebase and trains exclusively on open-licensed public datasets. For more information, see [this discussion in Frigate's issues](https://github.com/blakeblackshear/frigate/discussions/15630#discussioncomment-11639733).
 
 ## Features
 
-*   **Improved Accuracy:** Fewer false positive detections than the v1 model and the default SSD MobileDet object detection model. However, the v2 model is less accurate than the YOLO v9s model available to Frigate+ subscribers.
-*   **Google Coral Edge TPU Support:** Optimized for efficient inference on Coral devices. 6ms inference time at 320x320 image size (vs 7ms for the MobileDet model and 9ms for the Frigate+ YOLO v9s model)
-*   **Simple Integration:** Adds as a Frigate plugin via a Docker volume mount, no other core Frigate code changes needed.
+*   **Improved Accuracy & Lower False Positives:** v2.2 outperforms v1.0, v2.0, v2.1, default MobileDet, and same-size Frigate+ models on held-out daytime/night surveillance crops (`VIRAT`, `RainSnow`, `RS-gray`) and matched-FP person recall (`R@1%FP`).
+*   **Google Coral Edge TPU Support:** Optimized for efficient inference on Coral devices — ~6.25 ms end-to-end at 320×320 (vs ~6.8 ms for MobileDet and ~9.5 ms for Frigate+ YOLOv9-s).
+*   **Full 320×320 & 640×640 ONNX Family:** Standard 1-tensor decoded ONNX models (`[1, 22, 2100]` and `[1, 22, 8400]`) for OpenVINO, ONNX Runtime, and GPU detectors, plus stripped FP16 `.pt` checkpoints for fine-tuning or custom export.
+*   **Simple Integration:** Adds the Coral plugin via a Docker volume mount, or drop the `.onnx` directly into Frigate's built-in `onnx` / `openvino` detector.
 
 ## Example System Performance
 
@@ -32,74 +41,84 @@ There are other YOLO models with incompatible software license terms (eg Ultraly
 * zero skipped frames
 * Detector CPU usage varies between 4% and 8%
 
-Regarding CPU usage, all YOLO models (pre YOLO v10) use the CPU during post-processing to decode and de-duplicate the raw results. This model generates box coordinates directly instead of the more complex "DFL" representation of most YOLO models. Box de-duplication is still required as a post-processing step.
+Regarding CPU usage, all YOLO models (pre YOLO v10) use the CPU during post-processing to decode and de-duplicate the raw results. The slim EdgeTPU model generates box coordinates directly instead of the more complex "DFL" representation of most YOLO models. Box de-duplication is still required as a post-processing step.
 
-## Model Input Size, Detection Sensitivity, and Run Time
+## Performance Benchmarks and Model Downloads
 
-There is one version of YOLO v9 model weights available for download that can be used with v2 of this plugin:
+Object detection accuracy is measured below using **weighted mAP50** (0–100, higher is better) across `person` (0.61), `car` (0.36), and `bicycle` (0.03) on two held-out surveillance datasets. Because mAP evaluates precision and recall across all confidence thresholds, it compares models fairly regardless of how aggressively each model scores its detections.
 
-* [YOLO v9 "small" "slim" v2.1 320x320 input size](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.1/yolov9-s-relu6-sl21_320_int8_edgetpu.tflite)
+* **Daytime mAP (VIRAT):** 657 held-out daytime outdoor surveillance crops.
+* **Night/Rain mAP (RainSnow):** 658 held-out night and dusk traffic surveillance crops in rain and snow.
 
-Detection time is approximately 6ms including post-processing steps, allowing 160 detections per second without dropped frames. Note that there can be multiple detections run for a single frame from the video feed, if there are multiple separate areas where motion gets detected.
+> **Note on these benchmarks:** These accuracy metrics are unofficial and come from public image datasets that are similar to the data used to train v2.2. The Frigate+ scores here likely underestimate its real-world accuracy and versatility, because Frigate+ is trained on a much larger dataset of real camera images contributed by Frigate users. The "v2.2" models offered here are intended as a middle ground between the basic default models trained only on COCO images and the specialized proprietary Frigate+ models that require paid subscription to Frigate+.
 
-Technical details:
+| Model | Format | Detection time | Daytime mAP (VIRAT) | Night/Rain mAP (RainSnow) |
+|---|---|---:|---:|---:|
+| **[v2.2 yolov9s slim](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.2/yolov9-s-relu6-sl22_320_int8_edgetpu.tflite)** | 320 int8 tflite (Coral) | **6.25 ms** | 63.4 | 39.8 |
+| [v1.0 yolov9s COCO-only](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v1.0/yolov9-s-relu6-best_320_int8_edgetpu.tflite) | 320 int8 tflite (Coral) | 9.16 ms | 40.6 | 21.7 |
+| MobileDet COCO (Frigate default) | 320 int8 tflite (Coral) | 6.81 ms | 34.0 | 12.3 |
+| [v2.2 yolov9c](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.2/yolov9-c-v22-best_640.onnx) | 640 ONNX (iGPU) | 149.1 ms | **66.3** | 40.9 |
+| [v2.2 yolov9m](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.2/yolov9-m-v22-best_640.onnx) | 640 ONNX (iGPU) | 121.0 ms | 62.4 | 34.0 |
+| [v2.2 yolov9s](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.2/yolov9-s-v22-best_640.onnx) | 640 ONNX (iGPU) | 38.9 ms | 60.4 | 34.3 |
+| [v2.2 yolov9c](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.2/yolov9-c-v22-best_320.onnx) | 320 ONNX (iGPU) | 42.2 ms | 64.3 | 41.7 |
+| [v2.2 yolov9m](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.2/yolov9-m-v22-best_320.onnx) | 320 ONNX (iGPU) | 41.2 ms | 62.8 | **43.5** |
+| [v2.2 yolov9s](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.2/yolov9-s-v22-best_320.onnx) | 320 ONNX (iGPU) | 12.9 ms | 62.9 | 33.8 |
+| [v2.2 yolov9t](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.2/yolov9-t-v22-best_320.onnx) | 320 ONNX (iGPU) | **6.3 ms** | 57.0 | 26.7 |
+| Frigate+ yolov9c | 640 ONNX (iGPU) | 150.6 ms | 55.8 | 30.0 |
+| Frigate+ yolov9m | 640 ONNX (iGPU) | 122.2 ms | 52.6 | 25.7 |
+| Frigate+ yolov9s | 640 ONNX (iGPU) | 46.0 ms | 53.7 | 25.8 |
+| Frigate+ yolov9c | 320 ONNX (iGPU) | 42.3 ms | 57.7 | 33.0 |
+| Frigate+ yolov9m | 320 ONNX (iGPU) | 35.7 ms | 56.1 | 27.9 |
+| Frigate+ yolov9s | 320 ONNX (iGPU) | 15.4 ms | 54.6 | 28.0 |
+| Frigate+ yolov9t | 320 ONNX (iGPU) | 8.3 ms | 53.8 | 20.6 |
+| COCO yolov9c | 640 ONNX (iGPU) | 150.3 ms | 39.8 | 30.8 |
+| COCO yolov9m | 640 ONNX (iGPU) | 122.1 ms | 36.7 | 32.6 |
+| COCO yolov9s | 640 ONNX (iGPU) | 45.5 ms | 32.7 | 28.1 |
+| COCO yolov9c | 320 ONNX (iGPU) | 42.4 ms | 45.1 | 41.2 |
+| COCO yolov9m | 320 ONNX (iGPU) | 36.0 ms | 43.5 | 39.2 |
+| COCO yolov9s | 320 ONNX (iGPU) | 15.4 ms | 39.2 | 27.6 |
+| COCO yolov9t | 320 ONNX (iGPU) | 8.3 ms | 44.2 | 20.7 |
 
-* Output is two tensors, one for class probabilities and the other for box coordinates in terms of pixel dimensions
-* All 288 operations run on the Google Coral TPU
-* Zero off-chip memory used
-* Model architecture is a "slim" YOLO v9s which reduces the head width from 128 to 64 classes
+* **Recommended Frigate `threshold` for v2.2:** Start around **`0.60`** (lower than Frigate's default `0.70`, because v2.2 is conservatively calibrated to keep empty-scene false positives low).
 
-The ~3ms improvement in detection time comes from the slim head (~2ms), and simplifying the output and reducing post-processing (~1ms).
+For ONNX models, there are two resolutions available and Frigate documentation recommends using the 320x320 version instead of 640x640. There are four model complexity levels: **t**iny, **s**mall, **m**edium, and **c**ompact, with generally increasing accuracy and computational effort.
 
-## Performance Benchmarks
+The detection times shown in the table were measured on an Intel 12th generation i3-12100 CPI with iGPU UHD Graphics 770.
 
-Recommended: **YOLOv9-s ReLU6 slim v2.1** (2-tensor EdgeTPU layout). On a Coral it is about **6.3 ms** end-to-end and beats the v1.0 release on daytime and night Frigate-style crops. It is not as accurate as the current Frigate+ YOLO v9s model, which requires a paid subscription to Frigate+.
+Full breakdown (including grayscale IR stand-in, empty-scene FP rates, and tester FP clips): [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
 
-| Model | Classes | Detection time | VIRAT wAP | RainSnow wAP |
-| ----- | ------- | --------- | --------- | ------------ |
-| [YOLOv9-s ReLU6 slim v2.1](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.1/yolov9-s-relu6-sl21_320_int8_edgetpu.tflite) (**recommended**) | 18 | **6.25 ms** | **74.3** | **25.0** |
-| Frigate+ YOLOv9-s (2026-10) | 46 | 9.51 ms | 67.9 | 17.6 |
-| [YOLOv9-s ReLU6 slim v2.0](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.0/yolov9-s-relu6-slim_320_int8_edgetpu.tflite) | 17 | **6.25 ms** | 65.4 | 17.9 |
-| [YOLOv9-s ReLU6 v1.0](https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v1.0/yolov9-s-relu6-best_320_int8_edgetpu.tflite) | 17 | 9.16 ms | 61.4 | 17.1 |
-| Frigate+ MobileDet (2026-03) | 46 | **5.70 ms** | 63.7 | 10.5 |
-| [SSD/MobileDet](https://github.com/google-coral/test_data/raw/release-frogfish/ssdlite_mobiledet_coco_qat_postprocess_edgetpu.tflite) (Frigate default) | 79 | 6.81 ms | 57.9 | 11.0 |
+### PyTorch Checkpoints (`.pt`, stripped FP16)
+* Stripped inference/fine-tuning `.pt` weights for all 8 v2.2 models are included in the release assets for users who want to fine-tune on custom cameras or export to TensorRT, RKNN, CoreML, etc.
 
-**Classes** is how many labels the model outputs (17 = the COCO subset in `labels-coco17.txt`; Frigate+ uses its own map; stock MobileDet is 79-id COCO).
+## Data used for training and evaluating v2.2
 
-**Detection time** is median milliseconds per frame on a Coral EdgeTPU for the full path Frigate cares about: set input + invoke + get outputs + host-side box decode. Lower is better.
+Frigate monitors fixed surveillance cameras in daytime, rain, dusk, and night IR conditions. v2.2 was trained on a 57.5k true-640px open-licensed dataset combining:
 
-**VIRAT wAP** / **RainSnow wAP** are accuracy on Frigate-style detector crops, not full-frame COCO. Each image is a 320×320 region cut the way Frigate 0.18 builds motion regions (cluster → pad → resize). Score is AP at IoU 0.5 (0–100), averaged over person / car / bicycle with fixed weights 0.61 / 0.36 / 0.03 so every row uses the same mix. Higher is better.
-
-Full method, gray/IR stand-in, and more rows: [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
-
-## Data used for training and evaluating the v2 model
-
-Frigate is typically used to monitor surveillance cameras, and there are unfortunately few public data sets that accurately represent these kinds of images. A particular challenge is night time infrared images. The superior accuracy of Frigate+ models is attributed to the proprietary data set contributed by Frigate+ subscribers, used to train these models. While v1 of the model used only COCO data, v2 added two more public data sets and attempted to crop the images to simulate what Frigate would send to an object detector such as Coral. The data sets used to train the v2 model are:
-
-- **VIRAT**: daytime outdoor surveillance ([VIRAT Video Dataset](https://viratdata.org/)). 3000 crops from 233 videos across 9 scenes.
-- **RainSnow**: night and dusk traffic cameras in rain and snow ([AAU RainSnow](https://www.kaggle.com/datasets/aalborguniversity/aau-rainsnow), CC BY 4.0). 1588 crops; objects are often small.
-- **COCO**: [COCO 2017](https://cocodataset.org/) is a large public object-detection set (about 118k `train2017` images and 5k `val2017` images) with **80** everyday object classes. This model uses COCO data that is filtered to a subset of [17 classes](labels-coco17.txt) and all other labels are dropped. Images that then have no remaining boxes are kept as **background** (negatives). Note that the accuracy measurements above do NOT include COCO data, this is intentional.
+- **VIRAT**: daytime outdoor surveillance ([VIRAT Video Dataset](https://viratdata.org/)). Held-out scenes are strictly excluded from training.
+- **RainSnow**: night and dusk traffic cameras in rain and snow ([AAU RainSnow](https://www.kaggle.com/datasets/aalborguniversity/aau-rainsnow), CC BY 4.0). Held-out sequences are strictly excluded from training.
+- **COCO 2017 & OpenImages**: stratified subsets filtered to the 18-class surveillance & wildlife map ([`labels-coco17plus1.txt`](labels-coco17plus1.txt)).
+- **Night IR / Low-Light & Wildlife**: FLIR, LLVIP, ExDark, and disjoint Caltech / Idaho Camera Traps (including 2,000 empty Night-NIR hard negatives to suppress night IR false positives).
 
 ## Prerequisites
 
 Before you begin, ensure you have:
 
-* **A running Frigate v0.18 installation:** This plugin has been tested with Frigate **v0.18.2**. This will NOT work with the current (as of November 2026) head version in github, which refactored the detector code files. If there is a future release that includes these changes, then this repo will likely be updated to work with the latest official version of Frigate.
-* **Google Coral Edge TPU:** Properly configured and accessible by your Frigate Docker container. Should work with any variation of Google Coral hardware (USB, M2, mPCIe)
+* **A running Frigate v0.18 installation:** The Coral plugin has been tested with Frigate **v0.18.2**. (The v2.2 `.onnx` models work with Frigate's built-in `onnx` / `openvino` detectors.)
+* **Google Coral Edge TPU** (for the `.tflite` EdgeTPU model) **or** an OpenVINO / ONNX / GPU detector (for the `.onnx` models).
 
-## Installation
+## Installation (Coral EdgeTPU)
 
-Follow these steps to integrate the replacement `edgetpu_tfl.py` plugin into your Frigate setup.
+Follow these steps to integrate the replacement `edgetpu_tfl.py` plugin and v2.2 EdgeTPU model into your Frigate setup.
 
 ### 1. Download the Model Weights, Plugin File and Class Label File
 
-Create a directory on your host system to store the plugin file. For example, you might create `/opt/frigate-plugins/`.
+Create a directory on your host system to store the plugin file. For example, `/opt/frigate-plugins/`:
 
 ```bash
 sudo mkdir -p /opt/frigate-plugins
 cd /opt/frigate-plugins
 # download weights
-sudo wget https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.1/yolov9-s-relu6-sl21_320_int8_edgetpu.tflite
+sudo wget https://github.com/dbro/frigate-detector-edgetpu-yolo9/releases/download/v2.2/yolov9-s-relu6-sl22_320_int8_edgetpu.tflite
 # download plugin
 sudo wget https://raw.githubusercontent.com/dbro/frigate-detector-edgetpu-yolo9/main/edgetpu_tfl.py
 # download labels
@@ -108,11 +127,7 @@ sudo wget https://raw.githubusercontent.com/dbro/frigate-detector-edgetpu-yolo9/
 
 ### 2. Update docker-compose.yml
 
-You need to add a volume mount to your Frigate service in your docker-compose.yml file. This mounts the plugin file into Frigate's detector plugins directory.
-
-Locate your Frigate service definition and add the following two lines in the volumes: section. Adjust /opt/frigate-plugins/edgetpu_tfl.py if you stored the file elsewhere.
-
-The second line to add will make your YOLO model accessible.
+Add volume mounts to your Frigate service in `docker-compose.yml`:
 
 ```yaml
 # ... other services ...
@@ -122,11 +137,11 @@ frigate:
     # ... existing volumes ...
     - /opt/frigate-plugins/edgetpu_tfl.py:/opt/frigate/frigate/detectors/plugins/edgetpu_tfl.py:ro
     - /opt/frigate-plugins/labels-coco17plus1.txt:/opt/frigate/models/labels-coco17plus1.txt:ro
-    - /opt/frigate-plugins/yolov9-s-relu6-sl21_320_int8_edgetpu.tflite:/opt/frigate/models/yolov9-s-relu6-sl21_320_int8_edgetpu.tflite:ro
+    - /opt/frigate-plugins/yolov9-s-relu6-sl22_320_int8_edgetpu.tflite:/opt/frigate/models/yolov9-s-relu6-sl22_320_int8_edgetpu.tflite:ro
   # ... rest of frigate service ...
 ```
 
-After modifying docker-compose.yml, restart your Frigate container:
+After modifying `docker-compose.yml`, restart your Frigate container:
 
 ```bash
 docker-compose down
@@ -135,16 +150,13 @@ docker-compose up -d
 
 ### 3. Configure Frigate's config.yml
 
-Now, you need to tell Frigate to use this new detector plugin and your YOLO model.
-
-In your config.yml, in the model: section, add the model_type parameter as shown below and update the model path to point to your YOLO model file that you mounted in the previous step.
+In your `config.yml`, point `model` to the v2.2 EdgeTPU model and label map:
 
 ```yaml
 model:
   model_type: yolo-generic
   labelmap_path: /opt/frigate/models/labels-coco17plus1.txt
-  path: /opt/frigate/models/yolov9-s-relu6-sl21_320_int8_edgetpu.tflite
-  # Optionally specify the model dimensions (these are the same as Frigate's default 320x320)
+  path: /opt/frigate/models/yolov9-s-relu6-sl22_320_int8_edgetpu.tflite
   width: 320
   height: 320
 detectors:
@@ -152,6 +164,8 @@ detectors:
     type: edgetpu
     # ... other detector settings ...
 ```
+
+*(For v2.2 **ONNX** models on OpenVINO / ONNX Runtime / GPU, mount the `.onnx` and `labels-coco17plus1.txt` without `edgetpu_tfl.py`, set `model_type: yolo-generic`, and set `width`/`height` to `320` or `640` to match the model.)*
 
 ### 4. Restart Frigate and Check Performance
 

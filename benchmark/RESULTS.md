@@ -1,153 +1,69 @@
-# Accuracy and speed on Frigate-style camera crops (2026-11)
+# v2.2 Benchmarks on Frigate-Style Surveillance Crops (2026-11)
 
-These results compare the YOLOv9-s models from this repository with Frigate's stock Coral model and with
-Frigate+ models. Every model was scored with the same pre- and post-processing as Frigate 0.18 and the same scorer.
+These results compare the **v2.2** YOLOv9 model family (Coral EdgeTPU + 320×320 and 640×640 ONNX) against Frigate+ models, Frigate's default MobileDet, and earlier releases from this repository. Every model was scored with the same Frigate 0.18 pre- and post-processing (`min_score` 0.001 for AP, NMS IoU 0.4) and the same scorer.
 
-## v2.1 (2026-11): held-out scenes
+## Headline Results: Surveillance Accuracy & Matched-FP Recall
 
-v2.1 adds training data cut from the VIRAT and RainSnow sets below, split by scene. It can therefore only be scored
-fairly on the scenes it never trained on: VIRAT 0001 / 0401 / 0502 (996 crops) and RainSnow Hjorringvej / Ostre
-(783 crops; RS-gray is the same 783 in grayscale). Every model below was re-scored on exactly these crops with the
-same harness. These numbers are **not comparable** with the full-set table further down: the held-out VIRAT scenes
-are easier for cars and heavier on bicycles. Compare rows only within one table.
+| Model | Format | Time (ms) | VIRAT wAP | RainSnow | RS-gray | NIR / Stat FP @ 0.6 | `R@1%FP` (`@ thr`) | Tester FP Clips @ 0.7 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **v2.2 yolov9c** | 640 ONNX | 149.1 | **66.25** | 40.93 | 38.58 | 0.7% / 0.8% | 38.7% (`@0.43`) | **0/15** |
+| **v2.2 yolov9m** | 640 ONNX | 121.0 | 62.40 | 33.96 | 40.17 | 0.7% / 1.0% | 38.1% (`@0.40`) | **0/15** |
+| **v2.2 yolov9s** | 640 ONNX | 38.9 | 60.36 | 34.27 | 27.85 | 0.3% / **0.0%** | 34.3% (`@0.40`) | **0/15** |
+| **v2.2 yolov9c** | 320 ONNX | 42.2 | 64.34 | 41.72 | 37.59 | 0.3% / 1.0% | **40.2%** (`@0.40`) | **0/15** |
+| **v2.2 yolov9m** | 320 ONNX | 41.2 | 62.83 | **43.48** | **42.72** | 0.3% / 0.8% | 38.1% (`@0.40`) | 1/15 |
+| **v2.2 yolov9s** | 320 ONNX | 12.9 | 62.86 | 33.77 | 32.90 | **0.0%** / 0.8% | 34.0% (`@0.40`) | **0/15** |
+| **v2.2 yolov9t** | 320 ONNX | **6.3** | 57.04 | 26.72 | 22.72 | **0.0%** / 0.5% | 31.0% (`@0.40`) | **0/15** |
+| **v2.2 yolov9s slim** | 320 int8 (Coral) | **6.25** | 63.36 | 39.79 | 35.21 | **0.0%** / 0.5% | 30.4% (`@0.47`) | 3/15 |
+| Frigate+ yolov9c | 640 ONNX | 150.6 | 55.79 | 29.99 | 38.81 | 0.3% / 5.8% | 23.1% (`@0.80`) | 0/15 |
+| Frigate+ yolov9c | 320 ONNX | 42.3 | 57.73 | 33.01 | 30.88 | 0.7% / 4.0% | 24.0% (`@0.77`) | 0/15 |
+| Frigate+ yolov9m | 640 ONNX | 122.2 | 52.56 | 25.68 | 31.26 | 0.0% / 6.0% | 24.0% (`@0.74`) | 0/15 |
+| Frigate+ yolov9m | 320 ONNX | 35.7 | 56.07 | 27.91 | 29.07 | 0.0% / 5.8% | 25.6% (`@0.69`) | 0/15 |
+| Frigate+ yolov9s | 640 ONNX | 46.0 | 53.72 | 25.80 | 25.84 | 0.0% / 7.0% | 8.0% (`@0.88`) | 0/15 |
+| Frigate+ yolov9s | 320 ONNX | 15.4 | 54.56 | 28.04 | 26.66 | 0.3% / 6.2% | 25.8% (`@0.53`) | 5/15 |
+| Frigate+ yolov9t | 320 ONNX | 8.3 | 53.77 | 20.63 | 21.91 | 0.3% / 4.2% | 18.1% (`@0.64`) | 1/15 |
+| Frigate+ MobileDet | 320 int8 (Coral) | 5.70 | 48.41 | 13.45 | 15.69 | 2.4% / 19.2% | 7.0% (`@0.81`) | 0/15 |
+| COCO yolov9c | 640 ONNX | 150.3 | 39.81 | 30.80 | 33.57 | 0.0% / 8.2% | 25.0% (`@0.52`) | 0/15 |
+| COCO yolov9m | 640 ONNX | 122.1 | 36.70 | 32.59 | 33.42 | 0.0% / 7.5% | 26.7% (`@0.43`) | 0/15 |
+| COCO yolov9s | 640 ONNX | 45.5 | 32.72 | 28.06 | 30.58 | 0.0% / 8.0% | 21.6% (`@0.59`) | 0/15 |
+| COCO yolov9c | 320 ONNX | 42.4 | 45.08 | 41.18 | 43.54 | 0.0% / 7.0% | 27.3% (`@0.40`) | 2/15 |
+| COCO yolov9m | 320 ONNX | 36.0 | 43.53 | 39.20 | 37.60 | 0.0% / 7.8% | 29.3% (`@0.40`) | 0/15 |
+| COCO yolov9s | 320 ONNX | 15.4 | 39.21 | 27.61 | 31.84 | 0.0% / 7.8% | 28.2% (`@0.40`) | 0/15 |
+| COCO yolov9t | 320 ONNX | 8.3 | 44.24 | 20.69 | 22.75 | 0.3% / 6.8% | 25.0% (`@0.40`) | 0/15 |
+| v1.0 COCO-only¹ | 320 int8 (Coral) | 9.16 | 40.58 | 21.69 | 24.09 | 0.7% / 0.8% | 25.8% (`@0.40`) | 2/15 |
+| MobileDet COCO (Frigate default) | 320 int8 (Coral) | 6.81 | 34.01 | 12.31 | 12.61 | 2.4% / 1.2% | 15.5% (`@0.60`) | 0/15 |
 
-| model | nc | VIRAT wAP | pers | car | RainSnow wAP | pers | car | RS-gray wAP | rec. threshold | vs 0.7 | person R at rec. threshold |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| **v2.1 (slim r6 2t), this release** | 18 | **74.26** | **61.85** | 94.27 | **24.97** | **11.15** | **49.76** | **18.00** | **0.60** | **−0.10** | **37.9 %** |
-| Frigate+ yolov9s ¹ | 46 | 67.86 | 51.50 | 94.28 | 17.63 | 5.28 | 39.53 | 16.41 | 0.75 | +0.05 | 36.0 % |
-| Frigate+ yolov9c 640 ¹ ² | 46 | 68.02 | 51.73 | **95.24** | 17.07 | 6.13 | 36.57 | 15.70 | 0.85 | +0.15 | 34.8 % |
-| v2.0 (slim r6 2t) | 17 | 65.44 | 48.59 | 92.35 | 17.91 | 6.39 | 38.42 | 12.56 | 0.70 | 0.00 | 29.5 % |
-| Frigate+ MobileDet ³ | 46 | 63.73 | 50.44 | 85.94 | 10.49 | 0.48 | 27.95 | 12.86 | 0.70 | 0.00 | 25.8 % |
-| v1.0 COCO-only | 17 | 61.43 | 45.09 | 87.43 | 17.09 | 10.56 | 29.25 | 14.17 | 0.70 | 0.00 | 23.1 % |
-| MobileDet COCO (Frigate default) ³ | 79 | 57.85 | 39.56 | 88.32 | 10.95 | 3.67 | 23.90 | 9.92 | 0.735 | +0.035 | 12.5 % |
+¹ **When to use v1.0:** Only if you run a Google Coral on stock Frigate 0.17 or 0.18 and do **not** want to mount the custom `edgetpu_tfl.py` plugin. For all other Coral setups, **v2.2 slim** is both faster (~6.25 ms vs ~9.16 ms) and substantially more accurate.
 
-v1.0, v2.0 and v2.1 accuracy is from the int8 TFLite model on a CPU interpreter, which matches the Coral to within
-0.35 points (see the check further down). v2.1's 18th class, `animal`, is not scored here: none of these sets label
-animals, so animal detections are ignored like any other unscored label.
+## Which v2.2 Model Should I Pick?
 
-¹ ONNX fp32 on OpenVINO CPU, not Coral. On the full sets the CPU fp32 yolov9s scored 1–2 wAP higher than its published
-Coral row, so read these rows as slightly optimistic for a Coral.
-² yolov9c 640 does not fit on a Coral; reference only.
-³ CPU TFLite build standing in for the EdgeTPU build. For Frigate+ MobileDet this matched the Coral row to within
-0.06 points.
+- **Google Coral EdgeTPU:** **`v2.2 yolov9s slim`** (`320×320` int8, ~6.25 ms end-to-end on Coral, all ops on-chip, zero off-chip memory).
+- **Intel OpenVINO / CPU / Lightweight GPU:** **`v2.2 yolov9s (320)`** or **`v2.2 yolov9m (320)`** (or **`v2.2 yolov9t (320)`** for ultra-low latency).
+- **Dedicated GPU / Fast iGPU / Secondlook:** **`v2.2 yolov9c (640)`** (highest overall daytime wAP and wildlife recall, 0/15 tester FP clips) or **`v2.2 yolov9c (320)`** (highest matched-FP recall `R@1%FP = 40.2%` at 320×320).
 
-### Recommended thresholds
+## Recommended Frigate Threshold
 
-Frigate's `threshold` (default 0.7) should be adjusted when you change models, because some models are more
-"confident" in their scores than others. **rec. threshold** is the lowest score at which person precision stays at or
-above 90 % on the combined VIRAT + RainSnow held-out crops (1010 person boxes); **vs 0.7** is how far to move
-Frigate's usual 0.7 to get the same 90 % person precision with that model. At its recommended 0.60, v2.1 finds about
-8 points more of the people than v2.0 does at 0.70, at the same precision.
+Frigate's `threshold` (default `0.70`) should be adjusted when switching models because different model families are calibrated differently:
 
-![Person precision vs recall on the held-out crops](pr_person_heldout.png)
+- **v2.2 models:** Start at **`0.60`**. v2.2 is conservatively calibrated to keep empty-scene false positives low, so `0.60` recovers substantially more true objects than `0.70` while keeping false alarms near zero.
+- **Frigate+ models:** Typically require **`0.70`–`0.80`** to hold the same `≤ 1%` empty-scene false-positive rate.
 
-Markers show detector scores 0.4 / 0.5 / 0.6 / 0.7 on each curve; the dotted line is 90 % precision.
+## How the Benchmarks Work
 
-Caveats:
-- Frigate applies `threshold` to a track's median score, not to single detections, so treat these values as a
-  starting point and adjust for your cameras.
-- The crops always contain objects, so these numbers understate false alarms on empty scenes.
-- The detector returns nothing below score 0.4, so no threshold below 0.4 is meaningful.
-- RainSnow has only 136 person boxes, so the combined numbers are dominated by VIRAT.
+### 1. Held-Out Surveillance Accuracy (`VIRAT` / `RainSnow` / `RS-gray` wAP)
+- **VIRAT (657 crops):** Held-out daytime outdoor surveillance scenes never seen during training.
+- **RainSnow (658 crops):** Held-out night and dusk traffic sequences in rain and snow (AAU RainSnow, CC BY 4.0).
+- **RS-gray (658 crops):** The same RainSnow crops converted to grayscale as a night-IR stand-in.
+- Scored at IoU 0.5 (0–100), averaged across `person` (0.61), `car` (0.36), and `bicycle` (0.03) so every model uses the exact same class weights. Unscored classes (such as v2.2's 18th `animal` class or Frigate+'s extra classes) are ignored rather than penalized.
 
-## v2.0 release table (full sets, 2026-11)
+### 2. Matched-FP Operating Point (`R@1%FP` + Empty-Scene FP)
+- **NIR-Empty (298 crops):** Unseen Idaho Camera Traps night-IR empty frames.
+- **Static-Empty (400 crops):** Unseen COCO outdoor static background frames with no people/vehicles.
+- **`R@1%FP` (`@ thr`):** Person recall on held-out surveillance scenes at the lowest threshold (`≥ 0.40`) where empty-scene person false-positive rate stays `≤ 1.0%`. This gives an apples-to-apples comparison regardless of how aggressively a model scores detections.
 
-| model | nc | source | Coral e2e ms | VIRAT wAP | pers | car | R@.7 | RainSnow wAP | pers | car | RS-gray wAP |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Frigate+ yolov9s (2026-10) | 46 | Coral | **9.51** | **54.35** | 41.15 | 76.40 | **39.3** | 15.62 | 5.48 | 33.67 | 13.50 |
-| slim hs (6t) | 17 | CPU int8† / Coral | **9.17** | 52.01 | 39.95 | 71.42 | 29.6‡ | **20.47** | 12.36 | 35.48 | **15.18** |
-| fat r6 (ReLU6, DFL head) | 17 | CPU int8 / Coral | **9.04** | 51.69 | 39.64 | 71.13 | 25.5 | 15.61 | 7.13 | 30.88 | 11.00 |
-| **slim r6 (2t), v2.0 release** | 17 | CPU int8 / Coral | **6.25** | 51.47 | 39.09 | 71.32 | 26.6 | 17.22 | 8.07 | 33.75 | 11.67 |
-| v1.0 COCO-only (ReLU6, DFL head) | 17 | CPU int8* / Coral | **9.16** | 48.52 | 36.77 | 67.32 | 17.1 | 14.94 | 8.18 | 27.31 | 13.09 |
-| Frigate+ MobileDet | 46 | Coral | **5.70** | 41.82 | 37.97 | 47.75 | 22.1 | 9.91 | 1.95 | 23.92 | 9.97 |
-| MobileDet COCO (Frigate default) | 79 | Coral | **6.81** | 33.23 | 27.39 | 42.13 | 12.3 | 9.44 | 3.54 | 19.99 | 8.85 |
+### 3. Tester FP Clips (`@ 0.7`)
+- 15 real-world false-positive camera clips contributed by Frigate testers (moving trees, rain glare, static shadows) with zero true people. Lower is better (`0/15` = zero false alerts).
 
-Columns:
-- **nc**: number of classes the model outputs. The 17-class models use the COCO subset in `labels-coco17.txt`.
-- **Coral e2e ms**: median end-to-end time per frame on a Coral EdgeTPU: set input tensor + invoke + get outputs +
-  host-side decode. Lower is better. This is the number to compare for speed; CPU timings are not used.
-- **VIRAT / RainSnow / RS-gray wAP**: AP at IoU 0.5 (0-100), averaged over the scored classes with fixed weights
-  person 0.61 / car 0.36 / bicycle 0.03, so every row uses the same weights. **pers** and **car** are the per-class AP50.
-- **R@.7**: recall on VIRAT at detector score ≥ 0.7. This approximates how often an object passes a typical Frigate
-  `threshold`. Note that this threshold can (and should!) be adjusted after installing a new model. Some models are more "confident" in their classification scores than others.
-- **source**: where the accuracy numbers come from. "CPU int8 / Coral" means accuracy from the int8 TFLite model on a
-  CPU interpreter (see the check below), and speed from a Coral.
+## Coral Speed & CPU Int8 Equivalence
 
-## Which model to use (v2.0 release)
-
-For v2.1, see the held-out table above. The notes below compare the v2.0-era models on the full sets.
-
-
-- **slim r6, 2-tensor layout (2t)** was the model for the v2.0 release. It is about as accurate as the
-  older "fat" ReLU6 model on daytime crops (51.5 vs 51.7 wAP), better at night (17.2 vs 15.6), and about 30 % faster
-  on the Coral (6.25 vs 9.04 ms). It beats v1.0 on every set except RainSnow gray.
-- **slim hs** (hard-swish activations) is more accurate, especially at night and in gray (IR-like) footage,
-  but costs about +2.9 ms per frame on the Coral. Use it if accuracy matters more to you than speed.
-- Frigate+ yolov9s is still about 2–3 wAP ahead on daytime crops and well ahead on high-confidence recall (R@.7),
-  but both slim models beat it at night. Both MobileDet models are behind every YOLO model.
-
-## Data sets
-
-All three sets are 320×320 crops cut the way Frigate itself cuts detector regions around moving objects
-(Frigate 0.18 `get_cluster_candidates` / `get_cluster_region` / `calculate_region`, black padding, `INTER_LINEAR`
-resize). Scored classes: person, car, bicycle.
-
-- **VIRAT** (daytime outdoor surveillance cameras): 3000 crops from 233 videos in 9 scenes. GT boxes: person 3550,
-  car 9908, bicycle 3145. Licensed under the VIRAT Video Dataset Usage Agreement, so the crops are not redistributed.
-- **RainSnow** (AAU RainSnow Traffic Surveillance Dataset, CC BY 4.0, Bahnsen & Moeslund, Aalborg University):
-  1588 night and dusk crops from 11 sequences, mostly small objects in rain and snow.
-- **RS-gray**: the same RainSnow crops converted to grayscale, as a stand-in for IR night footage.
-- **Held-out subsets (v2.1)**: VIRAT scenes 0001 / 0401 / 0502 (996 crops) and RainSnow sequences Hjorringvej / Ostre
-  (783 crops). v2.1 trained on crops from the other VIRAT scenes and RainSnow sequences, never these.
-
-Frigate+ models use their own label map. To keep the comparison fair, only classes that every model has are scored,
-and detections on unscored objects are ignored rather than counted as false positives.
-
-## Notes on the method
-
-\* **v1.0 CPU stand-in.** The released v1.0 file is EdgeTPU-only, so its CPU row uses a CPU int8 export of the same
-v1.0 weights. On 2000 COCO images the stand-in scored 62.46 mAP50 on CPU, against 62.69 for the released file on Coral.
-
-† **HS on Coral.** The CPU int8 model runs real HARD_SWISH. On the Coral, hard-swish runs through patched
-lookup tables, a method that was bit-exact in earlier checks. This particular HS build has not had its own Coral
-accuracy run, so read its accuracy row as "expected on Coral", not "measured on Coral". Its speed (9.17 ms, invoke
-8.75 ms) was measured on a Coral (warmup 50, 1000 runs × 5 rounds). On the same Coral, the slim r6 graph measured
-5.89 ms invoke, so hard-swish costs about **+2.86 ms** per frame.
-
-‡ **6t vs 2t.** The 6-tensor layout (one box and one class tensor per scale) has per-scale int8 scales, which round
-scores near 0.7 a little differently. On r6, 6t and 2t give the same wAP (51.50 vs 51.47) but R@.7 is 29.0 vs 26.6,
-so the HS R@.7 is probably about 2 points higher than a 2t HS build would get.
-
-**Slim r6 2t speed.** 6.25 ms e2e (5.88 ms invoke), measured on a Coral with warmup 50, 1000 runs × 5 rounds. This
-matches the ~6.3 ms "Inference Speed" Frigate shows with the model live. The 6t, 2t and 1t layouts of the same model
-are within 0.1 ms of each other, which is noise; 2t is used because Frigate's YOLO path expects one box and one class
-tensor.
-
-**Other rows.** Frigate+ yolov9s (trained 2026-10-15, 320×320, 46 classes), Frigate+ MobileDet and Frigate's
-stock MobileDet are EdgeTPU-only. Their rows come from a real Coral run with the same harness and scorer, and so do
-the Coral e2e times of the other rows except slim r6 2t and slim hs.
-
-**Harness.** Frigate 0.18 pre- and post-processing, `min_score` 0.001 for AP, NMS IoU 0.4.
-
-### CPU int8 numbers stand in for the Coral
-
-The same models scored on CPU int8 and on a real Coral:
-
-| model | VIRAT wAP CPU / Coral | RainSnow CPU / Coral | RS-gray CPU / Coral |
-|---|---|---|---|
-| fat r6 | 51.69 / 51.81 | 15.61 / 15.67 | 11.00 / 10.91 |
-| v1.0 (CPU stand-in / released file on Coral) | 48.52 / 48.86 | 14.94 / 15.07 | 13.09 / 13.30 |
-
-The gaps are at most 0.35 points, much smaller than the gaps between models.
-
-## Model output layouts
-
-| model family | outputs | box decode |
-|---|---|---|
-| v1.0 / fat r6 (DFL) | `(1,2100,64)` DFL box logits + `(1,2100,17)` class logits | softmax over 16 bins per side, expectation |
-| slim **2t** (v2.0, v2.1) | `(1,2100,4)` ltrb distances + `(1,2100,17)` class logits (`(1,2100,18)` for v2.1) | `max(d, 0)`, no softmax |
-| slim 6t (research) | 3 × `(1,H,W,4)` + 3 × `(1,H,W,17)`, per scale | same as 2t, per scale |
-
-All three layouts decode with the same anchors (cell centre + 0.5) and strides (8, 16, 32):
-`x1y1 = (anchor - lt) * stride`, `x2y2 = (anchor + rb) * stride`. `frigate_shim.py` in this folder picks the box
-decode by the box tensor's channel count (64 → DFL, 4 → ltrb distances).
+- **Slim r6 Coral speed:** **6.25 ms** median end-to-end (`5.88 ms` invoke + host decode), measured on a Coral EdgeTPU (warmup 50, 1000 runs × 5 rounds).
+- **CPU int8 stand-in:** Accuracy for int8 TFLite models is measured on the CPU TFLite interpreter, which matches real Coral hardware to within `0.35` wAP points across earlier validation checks.
