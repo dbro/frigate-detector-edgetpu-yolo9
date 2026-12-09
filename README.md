@@ -3,11 +3,11 @@
 **GOAL: Accurate object detection for Frigate**
 
 ## Background
-This repo's original goal (in Nov 2025) was to enable [Frigate](https://github.com/blakeblackshear/frigate) to run a YOLO v9s model on Google Coral EdgeTPU hardware. The YOLO v9s is more accurate than the default MobileDet model included with Frigate. Version 1 of this repo included both the model file (.tflite) and python code for Frigate to use the model for object detection. The version 1 model was trained using COCO image data, which includes mostly well-lit daytime images that have known shortcomings when used to recognize objects in surveillance settings that typically have different camera angles and lighting conditions and subjects. In December 2025, Frigate v0.17 added official support for YOLO v9s models running on Google Coral EdgeTPU, with Frigate's documentation linking to the model file hosted in this repo. In March 2026, the [Frigate+](https://docs.frigate.video/plus/) (paid) subscription added YOLOv9s models for Coral devices to its offering.
+This repo's original goal (in Nov 2025) was to enable [Frigate](https://github.com/blakeblackshear/frigate) to run a YOLO v9s model on Google Coral EdgeTPU hardware. The YOLO v9s is more accurate than the default MobileDet model included with Frigate. Version 1 of this repo included the model file (.tflite), its label file, and python code for Frigate to use the model for object detection. The version 1 model was trained using COCO image data, which includes mostly well-lit daytime images that have known shortcomings when used to recognize objects in surveillance settings that typically have different camera angles and lighting conditions and subjects. In December 2025, Frigate v0.17 added official support for YOLO v9s models running on Google Coral EdgeTPU, with Frigate's documentation linking to the model file hosted in this repo. In March 2026, the [Frigate+](https://docs.frigate.video/plus/) (paid) subscription added YOLOv9s models for Coral devices to its offering.
 
 ***Notable improvements in Version 2 (Dec 2026):
 * Fewer object detection errors (false positives, false negatives) achieved by training with additional open data from surveillance cameras.
-* Faster detection times running on Google Coral EdgeTPU model achieved through a new slimmed-down modified YOLO v9s structure and simplified output format. The new model output requires the use of a new python module and is not supported by Frigate's current official version (0.18).
+* Faster detection times running on Google Coral EdgeTPU model achieved through a new slimmed-down modified YOLO v9s structure and simplified output format. The new model requires the use of a new python module to work with Frigate's current official version (0.18).
 * ONNX format model files enable iGPU hardware (eg. OpenVINO, ROCm) to use models trained with surveillance camera images.***
 
 As of December 2026, the EdgeTPU v2 plugin (`edgetpu_tfl.py`) is a separate project not yet incorporated into official Frigate. The v2.2 **ONNX** models use Frigate's v0.18 standard 1-tensor `yolo-generic` format and work directly with Frigate's built-in `onnx` / `openvino` detectors without any custom plugin.
@@ -83,7 +83,7 @@ Object detection accuracy is measured below using **weighted mAP50** (0–100, h
 
 For ONNX models, there are two resolutions available and Frigate documentation recommends using the 320x320 version instead of 640x640. There are four model complexity levels: **t**iny, **s**mall, **m**edium, and **c**ompact, with generally increasing accuracy and computational effort.
 
-The detection times shown in the table were measured on an Intel 12th generation i3-12100 CPI with iGPU UHD Graphics 770.
+The detection times shown in the table were measured on an Intel 12th generation i3-12100 CPI with iGPU UHD Graphics 730.
 
 Full breakdown (including grayscale IR stand-in, empty-scene FP rates, and tester FP clips): [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
 
@@ -169,7 +169,7 @@ detectors:
 
 ### 4. Restart Frigate and Check Performance
 
-Save the Frigate configuration and rexstart Frigate.
+Save the Frigate configuration and restart Frigate.
 
 * Are there any error messages in Frigate logs during startup?
 * What is the inference speed reported in Frigate's System Metrics page?
